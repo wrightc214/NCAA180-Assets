@@ -26,6 +26,8 @@ def archive_preserves(path, entry, after):
     stem, dot, extension = name.rpartition(".")
     if not dot:
         stem, extension = name, ""
+    else:
+        extension = dot + extension
     prefix = "Archive/" + (parent + "/" if parent else "") + stem
     return any(candidate.startswith(prefix) and
                ARCHIVE_DATE.fullmatch(candidate.removeprefix(prefix)[:-len(extension)]
