@@ -9,7 +9,8 @@ FIELDS = ("original_path", "new_path", "original_blob_id", "original_mode",
           "action", "app_path", "app_blob_id")
 REPLACED = {".github/workflows/logo-trim.yml", "scripts/logo_trim.py",
             "tests/test_logo_trim.py"}
-ADDED = {"Transfer/.gitkeep", "migration-manifest.csv", "PR_README.md",
+ADDED = {"Transfer/.gitkeep", "migration-manifest.csv", ".github/workflows/pr-check.yml",
+         "config/migration-audit.json",
          ".github/workflows/promote-assets.yml", "config/promotion.json",
          "scripts/migration_audit.py", "scripts/promote_assets.py",
          "scripts/publish_promotion.py", "tests/test_migration_audit.py",
