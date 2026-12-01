@@ -43,12 +43,18 @@ def test_accounting_and_app_matching(migration):
         classify(before, app)
 
 
-@pytest.mark.parametrize("path", ["readme.md", "Master/trophies/A.png", "Master/logos/teams/A.png"])
+@pytest.mark.parametrize("path", ["Master/trophies/A.png", "Master/logos/teams/A.png"])
 def test_unauthorized_removal(migration, path):
     before, app, after = migration
     del after[path]
     with pytest.raises(ValueError, match="Missing or altered"):
         audit(before, app, after, classify(before, app))
+
+
+def test_readme_update_allowed(migration):
+    before, app, after = migration
+    after["readme.md"] = ("100644", "c" * 40)
+    assert audit(before, app, after, classify(before, app)) == 6
 
 
 def test_mode_and_unexpected_file(migration):
