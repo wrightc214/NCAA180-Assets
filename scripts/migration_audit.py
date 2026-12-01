@@ -8,7 +8,7 @@ ART = ("app/", "bots/", "fonts/", "logos/", "trophies/")
 FIELDS = ("original_path", "new_path", "original_blob_id", "original_mode",
           "action", "app_path", "app_blob_id")
 REPLACED = {".github/workflows/logo-trim.yml", "scripts/logo_trim.py",
-            "tests/test_logo_trim.py"}
+            "tests/test_logo_trim.py", "readme.md"}
 ADDED = {"Transfer/.gitkeep", "migration-manifest.csv", ".github/workflows/pr-check.yml",
          "config/migration-audit.json",
          ".github/workflows/promote-assets.yml", "config/promotion.json",
