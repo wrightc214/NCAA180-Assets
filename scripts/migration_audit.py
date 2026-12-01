@@ -13,7 +13,8 @@ ADDED = {"Transfer/.gitkeep", "migration-manifest.csv", ".github/workflows/pr-ch
          "config/migration-audit.json",
          ".github/workflows/promote-assets.yml", "config/promotion.json",
          "scripts/migration_audit.py", "scripts/promote_assets.py",
-         "scripts/publish_promotion.py", "tests/test_migration_audit.py",
+         "scripts/publish_promotion.py", "scripts/protected_asset_diff.py", "readme.md",
+         "tests/test_protected_asset_diff.py", "tests/test_migration_audit.py",
          "tests/test_promote_assets.py"}
 
 

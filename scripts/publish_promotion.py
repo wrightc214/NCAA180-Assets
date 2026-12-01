@@ -41,7 +41,7 @@ def check_duplicates(asset_repo, app_repo, rows):
         app_repo: {row["app_path"].casefold() for row in rows},
     }
     for repo, expected in checks.items():
-        token = os.environ.get("GITHUB_TOKEN") if repo == asset_repo else None
+        token = os.environ.get("GITHUB_TOKEN")
         for pr in pages(f"/repos/{repo}/pulls", token, state="open"):
             for entry in pages(f"/repos/{repo}/pulls/{pr['number']}/files", token):
                 paths = {entry[field].casefold() for field in ("filename", "previous_filename")
@@ -61,6 +61,7 @@ class Target:
     sha: str = ""
     push_attempted: bool = False
     pr_number: int | None = None
+    pr_url: str | None = None
 
     @property
     def endpoint(self):
@@ -139,7 +140,14 @@ def publish(targets, body):
         for target in targets:
             pr = target.open_pr(body)
             target.pr_number = pr["number"]
-            print(f"{target.repo}: {pr['html_url']}", flush=True)
+            target.pr_url = pr["html_url"]
+            print(f"{target.repo}: {target.pr_url}", flush=True)
+        if len(targets) > 1:
+            for target in targets:
+                peer = next(item for item in targets if item is not target)
+                linked_body = body + f"\nPaired promotion PR: {peer.pr_url}\n"
+                api(target.endpoint + f"/pulls/{target.pr_number}", target.token,
+                    "PATCH", {"body": linked_body})
     except Exception as error:
         failures = []
         for target in reversed(targets):
@@ -173,7 +181,16 @@ def main():
             raise ValueError("APP_PROMOTION_TOKEN is required to publish App changes")
         targets.append(Target(config["app_repo"], args.app, f"assets/promotion-{suffix}",
                               os.environ["APP_PROMOTION_TOKEN"]))
-    body = "Review the promotion manifest before merging.\n\n````json\n" + raw + "````\n"
+    body = (
+        "Review the promotion manifest before merging.\n\n"
+        "For a paired promotion, merge the App PR first and the Asset PR second. "
+        "If the App PR merges but the Asset PR does not, the file remains in Transfer; "
+        "a rerun classifies it as UNCHANGED and completes the Asset move. The reverse "
+        "order has no equivalent recovery.\n\n"
+        "The Asset PR is opened with GITHUB_TOKEN, so GitHub will not start the Asset PR check. "
+        "The promotion workflow runs the tests before publishing the PR.\n\n"
+        "Review the promotion manifest:\n\n````json\n" + raw + "````\n"
+    )
     if len(body) > 65536:
         raise ValueError("Promotion manifest exceeds GitHub's PR body limit")
     publish(targets, body)

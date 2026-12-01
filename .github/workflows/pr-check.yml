@@ -19,7 +19,31 @@ jobs:
           python-version: "3.11"
       - name: Install test dependencies
         run: python -m pip install Pillow==12.3.0 pytest
+      - name: Run tests
+        run: python -m pytest tests
+      - name: Fetch pull request base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
+      - name: Check protected Asset files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python scripts/protected_asset_diff.py "$BASE_SHA" "$HEAD_SHA"
+      - name: Decide whether migration audit is needed
+        id: migration
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$BASE_SHA" = "4d2efecf86312788d36d83dc557907ff0dece795" ] || \
+             git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -Fxq migration-manifest.csv; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "required=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Read audit refs
+        if: steps.migration.outputs.required == 'true'
         id: audit
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
@@ -31,9 +55,8 @@ jobs:
           print(f"app_repository={config['app_repository']}")
           print(f"app_commit={config['validation_app_commit']}")
           PY
-      - name: Run tests
-        run: python -m pytest tests
       - name: Fetch App audit commit (public, read only)
+        if: steps.migration.outputs.required == 'true'
         env:
           APP_REPOSITORY: ${{ steps.audit.outputs.app_repository }}
           APP_COMMIT: ${{ steps.audit.outputs.app_commit }}
@@ -43,10 +66,12 @@ jobs:
           git -C app-audit fetch --no-tags --depth=1 origin "$APP_COMMIT"
           git -C app-audit checkout --detach FETCH_HEAD
       - name: Fetch Asset audit baseline
+        if: steps.migration.outputs.required == 'true'
         env:
           ASSET_BASELINE: ${{ steps.audit.outputs.asset_baseline }}
         run: git fetch --no-tags --depth=1 origin "$ASSET_BASELINE"
       - name: Audit migration
+        if: steps.migration.outputs.required == 'true'
         env:
           ASSET_BASELINE: ${{ steps.audit.outputs.asset_baseline }}
           APP_COMMIT: ${{ steps.audit.outputs.app_commit }}

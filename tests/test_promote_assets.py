@@ -151,18 +151,25 @@ def test_case_collisions(repos, png):
 
 @pytest.mark.parametrize("duplicate,file", [("asset", "Transfer/A.png"), ("app", "assets/A.png")])
 def test_duplicate_uses_open_prs(monkeypatch, duplicate, file):
+    tokens = []
+    monkeypatch.setenv("GITHUB_TOKEN", "workflow-token")
     def pages(path, token, **query):
+        tokens.append(token)
         if path.endswith("/files"):
             return [{"filename": "renamed", "previous_filename": file}] if duplicate in path else []
         assert query == {"state": "open"}
         return [{"number": 7, "html_url": "https://example.invalid/pull/7"}]
 
     monkeypatch.setattr(publication, "pages", pages)
-    monkeypatch.setattr(publication, "api", lambda *args: {"changed_files": 1})
+    def api(path, token=None, method="GET", payload=None):
+        tokens.append(token)
+        return {"changed_files": 1}
+    monkeypatch.setattr(publication, "api", api)
     row = {"transfer_path": "Transfer/A.png", "master_path": "Master/A.png",
            "archived_master_path": None, "app_path": "assets/A.png"}
     with pytest.raises(ValueError, match="https://example.invalid/pull/7"):
         publication.check_duplicates("owner/asset", "owner/app", [row])
+    assert tokens and set(tokens) == {"workflow-token"}
 
 
 @pytest.mark.parametrize("cleanup_failure", [False, True])
@@ -193,4 +200,52 @@ def test_coordinated_recovery(monkeypatch, tmp_path, cleanup_failure):
     with pytest.raises(RuntimeError, match=pattern):
         publication.publish(targets, "manifest")
     assert ("/repos/owner/asset/pulls/13", "PATCH") in calls
+    assert sum(method == "DELETE" for _, method in calls) == 2
+
+
+def test_paired_pr_bodies_link_each_other(monkeypatch, tmp_path):
+    targets = [publication.Target("owner/asset", tmp_path, "promotion/1-1", "asset-token"),
+               publication.Target("owner/app", tmp_path, "assets/promotion-1-1", "app-token")]
+    monkeypatch.setattr(publication.Target, "push", lambda target: setattr(target, "push_attempted", True))
+    bodies = {}
+
+    def api(path, token=None, method="GET", payload=None):
+        if method == "POST":
+            repo = "asset" if "/owner/asset/" in path else "app"
+            return {"number": 1 if repo == "asset" else 2,
+                    "html_url": f"https://example.invalid/{repo}"}
+        if method == "PATCH":
+            bodies[path] = payload["body"]
+        return {}
+
+    monkeypatch.setattr(publication, "api", api)
+    publication.publish(targets, "review body")
+    assert "https://example.invalid/app" in bodies["/repos/owner/asset/pulls/1"]
+    assert "https://example.invalid/asset" in bodies["/repos/owner/app/pulls/2"]
+
+
+def test_cross_link_failure_uses_cleanup(monkeypatch, tmp_path):
+    calls = []
+    targets = [publication.Target("owner/asset", tmp_path, "promotion/1-1", "asset-token"),
+               publication.Target("owner/app", tmp_path, "assets/promotion-1-1", "app-token")]
+    def push(target):
+        target.sha = "commit"
+        target.push_attempted = True
+    monkeypatch.setattr(publication.Target, "push", push)
+    monkeypatch.setattr(publication, "pages", lambda *args, **kwargs: [])
+
+    def api(path, token=None, method="GET", payload=None):
+        calls.append((path, method))
+        if method == "POST":
+            return {"number": 1 if "owner/asset" in path else 2,
+                    "html_url": f"https://example.invalid/{'asset' if 'owner/asset' in path else 'app'}"}
+        if method == "PATCH":
+            raise RuntimeError("cross-link update rejected")
+        if method == "GET":
+            return {"object": {"sha": "commit"}}
+        return {}
+
+    monkeypatch.setattr(publication, "api", api)
+    with pytest.raises(RuntimeError, match="incomplete cleanup"):
+        publication.publish(targets, "review body")
     assert sum(method == "DELETE" for _, method in calls) == 2
